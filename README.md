@@ -1,139 +1,139 @@
-# 🎮 Echo Protocol
+# Security Camera Detection System (Echo Protocol)
 
-[![Unreal Engine](https://img.shields.io/badge/Unreal%20Engine-5.x-blue?logo=unrealengine)](https://www.unrealengine.com/)
+[![Unreal Engine](https://img.shields.io/badge/Unreal%20Engine-5.8-blue?logo=unrealengine)](https://www.unrealengine.com/)
 [![Language](https://img.shields.io/badge/Language-C%2B%2B%20%2F%20Blueprints-orange?logo=c%2B%2B)](https://isocpp.org/)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](#license)
 
-**Echo Protocol** is an action-adventure gameplay framework and game prototype built in **Unreal Engine 5** using a hybrid of high-performance **C++** and **Blueprints**.
-
-The project showcases three distinct gameplay paradigms—**Combat**, **Platforming**, and **Side-Scrolling**—sharing a clean, modular architecture with AI powered by Unreal's **StateTree** and **Environment Query System (EQS)**.
+**Security Camera Detection System** (built on the **Echo Protocol** Unreal Engine 5.8 project) implements a stealth gameplay loop in **C++**, **Blueprints**, and **UMG**, featuring sweeping security cameras with crouch-aware vision cones, progressive detection meters, linked door lockdowns, interactive hacking terminals with a signal-calibration mini-game, and a live Stealth HUD.
 
 ---
 
-## 🌟 Gameplay Variants & Features
+## Core Security & Stealth Systems
 
-### ⚔️ 1. Combat Variant (Third-Person Melee)
-- **Combo Attack System:** Multi-stage melee combos with timed hit-windows and animation notifies.
-- **Charged Attacks:** Press-and-hold mechanic that powers up a heavy attack release.
-- **Dynamic Hit Tracing:** Sphere collision sweeps (`AnimNotify_DoAttackTrace`) for precise attack detection.
-- **Damage & Reaction:** Health system, ragdoll impulse response, hazard floor detection (e.g., lava), and destructible props.
-- **Intelligent Enemy AI:**
-  - Built with Unreal's **StateTree** and **EQS (Environment Query System)**.
-  - Enemy AI anticipates incoming attacks (`NotifyDanger`), manages aggro, and engages using tactically evaluated positions.
-- **Checkpoints & Respawning:** Seamless checkpoint volume system that handles player respawns and resets.
+### 1. Security Camera Detection (`AEchoSecurityCamera`)
+- **Sweeping Patrol & Target Tracking:** Smooth yaw sweep (`SweepHalfAngle`, `SweepSpeed`, `EndpointPauseDuration`, downward `CameraPitchAngle`) with optional target tracking (`bTrackSpottedTarget`) when suspicious or alerted.
+- **Unobstructed Vision Cone:** Range and FOV checks (`SightRange`, `SightHalfAngle`, `CanSeeTarget`) with line-of-sight occlusion and a crouch stealth multiplier (`CrouchSightMultiplier`, default `0.65`) that reduces detection distance while crouching.
+- **Four Camera States (`EEchoCameraState`):**
+  - `Patrolling` — Standard sweep (cyan LED/beam).
+  - `Suspicious` — Progressive detection filling (`DetectionFillTime`) while target is visible (amber LED/beam).
+  - `Alerted` — Full detection reached (`1.0`); triggers `OnCameraAlerted`, holds alert for `AlertHoldDuration`, and locks/closes any `LinkedDoors` (red LED/beam).
+  - `Disabled` — Powered down via terminal hack or `SetCameraEnabled(false)` (spotlight off, detection reset).
+- **Detection Decay:** Gradually cools down (`DetectionDecayTime`) once the player breaks line of sight.
+- **Blueprint Events:** `OnCameraStateChanged`, `OnCameraDetectionChanged`, and `OnCameraAlerted`.
 
-### 🏃 2. Platforming Variant (3D Movement)
-- **Enhanced Locomotion:** Smooth third-person movement with walking, sprinting, and crouch toggling.
-- **Dash Ability:** Fast aerial/ground dash mechanic controlled through animation notifies (`AnimNotify_EndDash`).
-- **Precision Platforming:** Tuned jump curves and responsive camera boom control.
+### 2. Hacking Terminals & Mini-Game (`AEchoTerminalActor` / `UEchoHackingWidget`)
+- **Terminal States (`EEchoTerminalState`):** `Ready`, `Hacking`, `Hacked`, and `Cooldown`.
+- **Signal-Calibration Mini-Game (`WBP_HackingTerminal`):**
+  - An oscillating signal bar sweeps across a randomized target zone.
+  - Press **Space** / **Enter** (or click **Inject**) while the signal is inside the target zone to clear a stage (`RequiredStages`, `SweepSpeed`, `TargetZoneWidth`).
+  - Running out of attempts (`MaxAttempts`) puts the terminal into a temporary lockout (`LockoutDuration`).
+- **System Bypass on Success:** Unlocks `LinkedDoors`, disables `LinkedCameras`, and triggers any `AdditionalLinkedTargets` implementing `IEchoInteractable`.
 
-### 🕹️ 3. Side-Scrolling Variant (2.5D Action)
-- **Dynamic Camera System:** Specialized `SideScrollingCameraManager` for fixed-depth framing.
-- **Advanced Jumps:** Double jump, wall jumping with momentum lockout, and **coyote time** (for forgiving edge-jumps).
-- **Soft Platforms (One-Way):** Drop-through platform system (`DropAction`) for smooth vertical navigation.
-- **Interactive Stage Elements:**
-  - Jump pads with impulse boosts.
-  - Moving platforms with synchronized pawn attachment.
-  - Pickups and collectible triggers.
-  - Interactive switches and triggers (`SideScrollingInteractable`).
-- **Side-Scrolling AI:** NPC and enemy behaviors integrated using StateTree.
+### 3. Doors & Context-Sensitive Interaction (`IEchoInteractable` / `AEchoDoorActor`)
+- **Unified Interface (`IEchoInteractable`):** `Interact` and `GetInteractionPromptText` drive context-sensitive prompts (`WBP_InteractionPrompt`) via player sight traces (`InteractionTraceDistance`).
+- **Security Doors (`AEchoDoorActor`):** Smooth hinged rotation (`OpenAngle`, `RotationSpeed`), lock/unlock support (`LockDoor`, `UnlockDoor`, `SetDoorOpen`), status indicator light/material, and automatic lockdown integration with `AEchoSecurityCamera`.
+
+### 4. Stealth HUD & Operative Movement (`UEchoStealthHudWidget` / `AEchoProtocolCharacter`)
+- **Stealth HUD (`WBP_StealthHUD`):** Displays current operative stance (Standing / Crouched / Sprinting) and the highest active detection progress across cameras in the level.
+- **Operative Locomotion:** Enhanced Input support for walking, sprinting (`SprintSpeed`), crouch toggling (reducing camera sight range), and interaction (`IA_Interact`).
 
 ---
 
-## 📁 Project Structure
+## Additional Gameplay Variants (Echo Protocol Framework)
+
+The repository also retains the three modular gameplay variants from the base Echo Protocol framework:
+- **Combat (`Variant_Combat`):** Multi-stage melee combos, charged attacks, sphere hit traces (`AnimNotify_DoAttackTrace`), checkpoints, and StateTree + EQS enemy AI.
+- **Platforming (`Variant_Platforming`):** 3D movement with dash (`AnimNotify_EndDash`), sprint, and crouch toggling.
+- **Side-Scrolling (`Variant_SideScrolling`):** 2.5D camera framing (`SideScrollingCameraManager`), multi-jump, wall jump, coyote time, drop-through platforms, and StateTree AI.
+
+---
+
+## Project Structure
 
 ```text
 EchoProtocol/
-├── Config/                     # Engine, Input, Game, and Editor configurations
-├── Content/                    # Maps, Blueprints, Materials, Audio, and Animations
-│   ├── Characters/             # Character skeletal meshes and animation assets
-│   ├── Variant_Combat/         # Combat levels, Blueprints, and UI widgets
-│   ├── Variant_Platforming/    # 3D platforming assets and levels
-│   └── Variant_SideScrolling/  # 2.5D side-scrolling maps and interactive actors
+├── Config/                              # Engine, Input, Game, and Editor configs
+├── Content/
+│   ├── AnimStarterPack/                 # Character animation starter assets & mannequin
+│   ├── Characters/                      # Mannequin meshes, EchoProtocol_Anim, and ABP_Unarmed
+│   ├── ThirdPerson/
+│   │   ├── Blueprints/                  # BP_ThirdPersonCharacter, BP_EchoSecurityTerminal
+│   │   └── Input/                       # IMC_Default and Input Actions (including IA_Interact)
+│   ├── UI/                              # WBP_StealthHUD, WBP_HackingTerminal, WBP_InteractionPrompt
+│   ├── Variant_Combat/                  # Combat levels, Blueprints, and AI
+│   ├── Variant_Platforming/             # 3D platforming assets and levels
+│   └── Variant_SideScrolling/           # 2.5D side-scrolling maps and actors
 ├── Source/
-│   └── EchoProtocol/           # Main C++ source module
-│       ├── Variant_Combat/     # Combat characters, controllers, AI, UI, and anim notifies
-│       ├── Variant_Platforming/# Platforming movement and abilities
-│       ├── Variant_SideScrolling/# 2.5D characters, camera manager, interactables, and AI
-│       ├── EchoProtocolCharacter.* # Base third-person character class
-│       └── EchoProtocolGameMode.*  # Base game mode class
-└── EchoProtocol.uproject       # Unreal Engine project descriptor
+│   └── EchoProtocol/
+│       ├── Public/                      # AEchoSecurityCamera, AEchoTerminalActor, AEchoDoorActor,
+│       │                                # AEchoInteractableActor, UEchoHackingWidget, UEchoStealthHudWidget
+│       ├── Private/                     # Implementations for security, hacking, door, and HUD classes
+│       ├── EchoInteractable.*           # IEchoInteractable interface
+│       ├── EchoProtocolCharacter.*      # Third-person operative character (sprint, crouch, interact, HUD)
+│       ├── EchoProtocolGameMode.*       # Base game mode
+│       ├── Variant_Combat/              # Combat variant C++ module
+│       ├── Variant_Platforming/         # Platforming variant C++ module
+│       └── Variant_SideScrolling/       # Side-scrolling variant C++ module
+├── EchoProtocol.uproject                # Unreal Engine 5.8 project descriptor
+└── README.md
 ```
 
 ---
 
-## ⌨️ Controls & Input
+## Controls & Input
 
-The project uses Unreal Engine's **Enhanced Input System** (`InputMappingContext` & `InputAction`):
+Configured with Unreal Engine's **Enhanced Input System** (`IMC_Default` & Input Actions):
 
-### Third-Person Combat & Platforming
-| Action | Keyboard / Mouse | Gamepad |
+| Action | Keyboard / Mouse | Notes |
 | :--- | :--- | :--- |
-| **Move** | `W` / `A` / `S` / `D` | Left Stick |
-| **Look** | Mouse Move | Right Stick |
-| **Jump** | `Spacebar` | `Face Button Bottom` (A / ✕) |
-| **Sprint** | `Left Shift` | `Left Thumbstick Click` (L3) |
-| **Crouch** | `Left Ctrl` / `C` | `Right Thumbstick Click` (R3) |
-| **Combo Attack** | `Left Mouse Button` | `Face Button West` (X / ▢) |
-| **Charged Attack** | `Right Mouse Button` (Hold & Release) | `Right Trigger` (RT / R2) |
-| **Toggle Camera Side** | `V` / Middle Mouse | `D-Pad Down` |
-
-### Side-Scrolling
-| Action | Keyboard / Mouse | Gamepad |
-| :--- | :--- | :--- |
-| **Move Left / Right** | `A` / `D` (or `Left` / `Right`) | Left Stick (X-axis) |
-| **Jump / Multi-Jump** | `Spacebar` | `Face Button Bottom` (A / ✕) |
-| **Drop Through Platform** | `S` (Down) + `Spacebar` | Left Stick Down + Jump |
-| **Interact** | `E` | `Face Button West` (X / ▢) |
+| **Move** | `W` / `A` / `S` / `D` | Standard third-person movement |
+| **Look** | Mouse Move | Orbit camera |
+| **Jump** | `Spacebar` | Jump |
+| **Sprint** | `Left Shift` | Increases speed (`SprintSpeed`) |
+| **Crouch** | `Left Ctrl` / `C` | Reduces camera `SightRange` via `CrouchSightMultiplier` |
+| **Interact** | `E` | Interact with `BP_EchoSecurityTerminal` or `AEchoDoorActor` (`IA_Interact`) |
+| **Hacking: Inject Signal** | `Space` / `Enter` or **Inject** button | Calibrate signal inside target zone (`UEchoHackingWidget`) |
+| **Hacking: Abort** | **Abort** button | Exit terminal without triggering lockout |
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
-1. **Unreal Engine 5** installed (UE 5.x / 5.8).
-2. **Visual Studio 2022** (with *Game Development with C++* workload and *Unreal Engine Installer* component) or **JetBrains Rider**.
-3. **Git** for version control.
+1. **Unreal Engine 5.8**
+2. **Visual Studio 2022** (with *Game Development with C++* workload) or **JetBrains Rider**
+3. **Git**
 
-### Installation & Launch
+### Setup & Launch
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/NitishKumarKushwah/EchoProtocol.git
-   cd EchoProtocol
+   git clone https://github.com/NitishKumarKushwah/Security-Camera-Detection-System.git
+   cd Security-Camera-Detection-System
    ```
 
 2. **Generate Visual Studio Project Files:**
    - Right-click `EchoProtocol.uproject` and select **Generate Visual Studio project files**.
 
 3. **Build the Project:**
-   - Open `EchoProtocol.sln` in Visual Studio 2022.
-   - Set build configuration to `Development Editor` and `Win64`.
-   - Build the solution (`Ctrl + Shift + B`).
+   - Open `EchoProtocol.sln` in Visual Studio.
+   - Select `Development Editor` and `Win64`, then build (`Ctrl + Shift + B`).
 
-4. **Launch the Unreal Editor:**
-   - Double-click `EchoProtocol.uproject` or hit `F5` in Visual Studio to debug and run.
-
-5. **Play the Levels:**
-   - In the Content Browser, navigate to `Content/` and choose your preferred variant level:
-     - `Variant_Combat` for Melee Combat & AI arena
-     - `Variant_Platforming` for 3D platforming
-     - `Variant_SideScrolling` for 2.5D action & platform challenges
-   - Press **Play (PIE)** to test in-editor!
+4. **Launch in Unreal Editor:**
+   - Open `EchoProtocol.uproject` (or press `F5` in Visual Studio) and press **Play (PIE)** to test the security cameras, terminals, doors, and Stealth HUD.
 
 ---
 
-## 🛠️ Built With
+## Built With
 
-- **Unreal Engine 5** - Game Engine
-- **C++20** - Core gameplay mechanics, collision traces, and camera managers
-- **StateTree** & **GameplayStateTree** - Next-generation decision-making AI
-- **Enhanced Input** - Input action mapping and cross-platform controller support
-- **UMG (Unreal Motion Graphics)** - Floating health bars and HUD elements
+- **Unreal Engine 5.8** — Game Engine
+- **C++20** — Security camera vision/detection, terminal hacking, door locking, and interaction systems
+- **UMG (Unreal Motion Graphics)** — `WBP_StealthHUD`, `WBP_HackingTerminal`, and `WBP_InteractionPrompt`
+- **Enhanced Input** — Action-based movement, crouch, sprint, and interaction bindings
+- **StateTree & GameplayStateTree** — Enemy AI for framework variants
 
 ---
 
-## 👤 Author
+## Author
 
 **Nitish Kumar Kushwah**
 - GitHub: [@NitishKumarKushwah](https://github.com/NitishKumarKushwah)
