@@ -14,6 +14,15 @@
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/PlayerController.h"
+#include "Engine/Engine.h"
+#include "TimerManager.h"
+#include "EchoInteractable.h"
+#include "EchoStealthHudWidget.h"
+#include "Blueprint/UserWidget.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/TextBlock.h"
+
+
 
 AEchoProtocolCharacter::AEchoProtocolCharacter()
 {
@@ -36,6 +45,9 @@ AEchoProtocolCharacter::AEchoProtocolCharacter()
 	GetCharacterMovement()->MaxWalkSpeed = 500.f;
 	GetCharacterMovement()->MinAnalogWalkSpeed = 20.f;
 	GetCharacterMovement()->GetNavAgentPropertiesRef().bCanCrouch = true;
+	GetCharacterMovement()->MaxWalkSpeedCrouched = 250.f;
+	GetCharacterMovement()->bCanWalkOffLedgesWhenCrouching = true;
+	
 	GetCharacterMovement()->BrakingDecelerationWalking = 2000.f;
 	GetCharacterMovement()->BrakingDecelerationFalling = 1500.0f;
 
@@ -59,7 +71,9 @@ void AEchoProtocolCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
-	APlayerController* PC = Cast<APlayerController>(GetController());
+	// Set up Enhanced Input.
+	APlayerController* PC =
+		Cast<APlayerController>(GetController());
 
 	if (PC)
 	{
@@ -68,19 +82,63 @@ void AEchoProtocolCharacter::BeginPlay()
 		if (LocalPlayer)
 		{
 			UEnhancedInputLocalPlayerSubsystem* Subsystem =
-				LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>();
+				LocalPlayer->GetSubsystem<
+				UEnhancedInputLocalPlayerSubsystem>();
 
 			if (Subsystem && DefaultMappingContext)
 			{
-				Subsystem->AddMappingContext(DefaultMappingContext, 0);
+				Subsystem->AddMappingContext(
+					DefaultMappingContext, 0);
 
-				UE_LOG(LogTemp, Warning,
-					TEXT("EchoProtocol: Default mapping context added."));
+				UE_LOG(
+					LogTemp,
+					Warning,
+					TEXT("EchoProtocol: Default mapping context added.")
+				);
 			}
 		}
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("ECHO PROTOCOL: Player initialized!"));
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("ECHO PROTOCOL: Player initialized!")
+	);
+
+	// Create the interaction prompt.
+	APlayerController* PromptPC =
+		GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+
+	if (PromptPC && InteractionPromptClass)
+	{
+		InteractionPrompt = CreateWidget<UUserWidget>(
+			PromptPC,
+			InteractionPromptClass
+		);
+
+		if (InteractionPrompt)
+		{
+			InteractionPrompt->AddToViewport();
+
+			InteractionPrompt->SetVisibility(
+				ESlateVisibility::Hidden
+			);
+
+			if (InteractionPrompt->WidgetTree)
+			{
+				InteractionPromptText = InteractionPrompt->WidgetTree->FindWidget<UTextBlock>(TEXT("InteractionText"));
+			}
+		}
+	}
+
+	if (PromptPC && StealthHudClass)
+	{
+		StealthHud = CreateWidget<UEchoStealthHudWidget>(PromptPC, StealthHudClass);
+		if (StealthHud)
+		{
+			StealthHud->AddToViewport(0);
+		}
+	}
 }
 
 void AEchoProtocolCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -130,6 +188,12 @@ void AEchoProtocolCharacter::SetupPlayerInputComponent(UInputComponent* PlayerIn
 			this,
 			&AEchoProtocolCharacter::ToggleCrouch
 		);
+		EnhancedInputComponent->BindAction(
+			InteractAction,
+			ETriggerEvent::Started,
+			this,
+			&AEchoProtocolCharacter::Interact
+		);
 	}
 	else
 	{
@@ -142,6 +206,7 @@ void AEchoProtocolCharacter::Move(const FInputActionValue& Value)
 	// input is a Vector2D
 	FVector2D MovementVector = Value.Get<FVector2D>();
 
+
 	// route the input
 	DoMove(MovementVector.X, MovementVector.Y);
 }
@@ -153,6 +218,12 @@ void AEchoProtocolCharacter::Look(const FInputActionValue& Value)
 
 	// route the input
 	DoLook(LookAxisVector.X, LookAxisVector.Y);
+}
+void AEchoProtocolCharacter::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	UpdateInteractionPrompt();
 }
 
 void AEchoProtocolCharacter::DoMove(float Right, float Forward)
@@ -201,27 +272,139 @@ void AEchoProtocolCharacter::StartSprinting()
 {
 	if (GetCharacterMovement() && !bIsCrouched)
 	{
+		bIsSprinting = true;
 		GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
 	}
 }
 
 void AEchoProtocolCharacter::StopSprinting()
 {
+	bIsSprinting = false;
 	if (GetCharacterMovement())
 	{
 		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 	}
 }
 
+
 void AEchoProtocolCharacter::ToggleCrouch()
 {
-	if (bIsCrouched)
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+
+	if (!Movement)
+	{
+		return;
+	}
+
+	if (bIsCrouched || Movement->bWantsToCrouch)
 	{
 		UnCrouch();
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(101, 2.0f, FColor::Cyan, TEXT("[CROUCH] STAND UP (Off)"));
+		}
+		UE_LOG(LogTemp, Warning, TEXT("EchoProtocol: UnCrouched! CapsuleHalfHeight=%.1f"),
+			GetCapsuleComponent() ? GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() : 0.f);
 	}
 	else
 	{
 		StopSprinting();
 		Crouch();
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(101, 2.0f, FColor::Yellow, TEXT("[CROUCH] CROUCHING (On)"));
+		}
+		UE_LOG(LogTemp, Warning, TEXT("EchoProtocol: Crouched! CapsuleHalfHeight=%.1f"),
+			GetCapsuleComponent() ? GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() : 0.f);
+	}
+}
+
+void AEchoProtocolCharacter::SetIsHacking(bool bNewIsHacking)
+{
+	bIsHacking = bNewIsHacking;
+	if (bIsHacking && InteractionPrompt)
+	{
+		InteractionPrompt->SetVisibility(ESlateVisibility::Hidden);
+	}
+	if (StealthHud)
+	{
+		StealthHud->SetVisibility(bIsHacking ? ESlateVisibility::Hidden : ESlateVisibility::SelfHitTestInvisible);
+	}
+}
+
+AActor* AEchoProtocolCharacter::FindInteractableActorInSight() const
+{
+	if (!FollowCamera || !GetWorld())
+	{
+		return nullptr;
+	}
+
+	const FVector Start = FollowCamera->GetComponentLocation();
+	const FVector End = Start + FollowCamera->GetForwardVector() * InteractionTraceDistance;
+
+	FHitResult Hit;
+	FCollisionQueryParams QueryParams;
+	QueryParams.AddIgnoredActor(this);
+
+	const bool bHit = GetWorld()->LineTraceSingleByChannel(
+		Hit,
+		Start,
+		End,
+		ECC_Visibility,
+		QueryParams
+	);
+
+	AActor* HitActor = bHit ? Hit.GetActor() : nullptr;
+	if (HitActor && HitActor->GetClass()->ImplementsInterface(UEchoInteractable::StaticClass()))
+	{
+		return HitActor;
+	}
+
+	return nullptr;
+}
+
+void AEchoProtocolCharacter::Interact()
+{
+	if (bIsHacking)
+	{
+		return;
+	}
+
+	if (AActor* Interactable = FindInteractableActorInSight())
+	{
+		IEchoInteractable::Execute_Interact(Interactable, this);
+	}
+}
+
+void AEchoProtocolCharacter::UpdateInteractionPrompt()
+{
+	if (!InteractionPrompt)
+	{
+		return;
+	}
+
+	if (bIsHacking)
+	{
+		InteractionPrompt->SetVisibility(ESlateVisibility::Hidden);
+		return;
+	}
+
+	AActor* Interactable = FindInteractableActorInSight();
+	if (Interactable)
+	{
+		if (InteractionPromptText)
+		{
+			FText PromptText = IEchoInteractable::Execute_GetInteractionPromptText(Interactable);
+			if (PromptText.IsEmpty())
+			{
+				PromptText = NSLOCTEXT("EchoProtocol", "FallbackInteractPrompt", "E — INTERACT");
+			}
+			InteractionPromptText->SetText(PromptText);
+		}
+		InteractionPrompt->SetVisibility(ESlateVisibility::Visible);
+	}
+	else
+	{
+		InteractionPrompt->SetVisibility(ESlateVisibility::Hidden);
 	}
 }

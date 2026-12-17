@@ -12,6 +12,7 @@ class UCameraComponent;
 class UInputAction;
 struct FInputActionValue;
 class UInputMappingContext;
+class UUserWidget;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
 
@@ -65,6 +66,36 @@ protected:
 	//Sprinting speed
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Movement")
 	float SprintSpeed = 750.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input",
+		meta =(AllowPrivateAccess = "true"))
+	UInputAction*InteractAction;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly,
+		Category = "Interaction",
+		meta = (AllowPrivateAccess = "true"))
+	TSubclassOf<UUserWidget> InteractionPromptClass;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly,
+		Category = "UI",
+		meta = (AllowPrivateAccess = "true"))
+	TSubclassOf<class UEchoStealthHudWidget> StealthHudClass;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UUserWidget> InteractionPrompt;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UEchoStealthHudWidget> StealthHud;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UTextBlock> InteractionPromptText;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction")
+	float InteractionTraceDistance = 500.0f;
+
+	bool bIsHacking = false;
+	bool bIsSprinting = false;
+
+	AActor* FindInteractableActorInSight() const;
+	void UpdateInteractionPrompt();
 
 	//Sprinting
 	void StartSprinting();
@@ -72,6 +103,8 @@ protected:
 
 	//Crouching
 	void ToggleCrouch();
+	void Interact();
+	virtual void Tick(float DeltaTime) override;
 
 public:
 
@@ -112,6 +145,16 @@ public:
 	/** Handles jump pressed inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoJumpEnd();
+
+	/** Marks whether the player is currently inside a terminal hacking session. */
+	UFUNCTION(BlueprintCallable, Category="Interaction")
+	void SetIsHacking(bool bNewIsHacking);
+
+	UFUNCTION(BlueprintPure, Category="Interaction")
+	bool IsHacking() const { return bIsHacking; }
+
+	UFUNCTION(BlueprintPure, Category="Movement")
+	bool IsSprinting() const { return bIsSprinting; }
 
 public:
 
